@@ -1,0 +1,318 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link
+      rel="shortcut icon"
+      href="https://play-lh.googleusercontent.com/6ed1v9cQok-GP1t2xCImIwC_p0jFfxRFJrNO0KW6cH4-d5ZTGyJguHVXJRwKAJ4mLA=w240-h480-rw"
+      type="image/x-icon"
+    />
+    <title>Sanskrit RAG Assistant</title>
+
+    <style>
+      :root {
+        --bg: #343541;
+        --assistant: #444654;
+        --text: #ececf1;
+        --border: #565869;
+        --input: #40414f;
+        --button: #19c37d;
+      }
+
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+        font-family:
+          system-ui,
+          -apple-system,
+          Segoe UI,
+          Roboto;
+      }
+
+      body {
+        background: var(--bg);
+        color: var(--text);
+        height: 100vh;
+        display: flex;
+        flex-direction: column;
+      }
+
+      /* HEADER */
+
+      .header {
+        height: 55px;
+        border-bottom: 1px solid var(--border);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0 20px;
+      }
+
+      .header h1 {
+        font-size: 16px;
+        font-weight: 600;
+      }
+
+      .newchat {
+        background: #444654;
+        border: none;
+        padding: 6px 14px;
+        border-radius: 6px;
+        color: white;
+        cursor: pointer;
+      }
+
+      /* CHAT AREA */
+
+      .messages {
+        flex: 1;
+        overflow-y: auto;
+      }
+
+      /* USER MESSAGE */
+
+      .user-row {
+        padding: 20px;
+        background: #343541;
+        display: flex;
+        justify-content: center;
+      }
+
+      .assistant-row {
+        padding: 20px;
+        background: #444654;
+        display: flex;
+        justify-content: center;
+      }
+
+      .message {
+        max-width: 800px;
+        width: 100%;
+        line-height: 1.7;
+        font-size: 16px;
+      }
+
+      /* STATUS */
+
+      .status {
+        text-align: center;
+        font-size: 12px;
+        color: #4caf50;
+        padding: 6px;
+      }
+
+      /* INPUT BAR */
+
+      .input-area {
+        border-top: 1px solid var(--border);
+        padding: 18px;
+        display: flex;
+        justify-content: center;
+      }
+
+      .input-container {
+        width: 100%;
+        max-width: 800px;
+        display: flex;
+        gap: 10px;
+      }
+
+      textarea {
+        flex: 1;
+        resize: none;
+        height: 52px;
+        background: var(--input);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        color: white;
+        padding: 12px;
+        font-size: 15px;
+      }
+
+      textarea:focus {
+        outline: none;
+      }
+
+      .send {
+        background: var(--button);
+        border: none;
+        padding: 0 20px;
+        border-radius: 8px;
+        color: white;
+        font-weight: 600;
+        cursor: pointer;
+      }
+
+      /* FILE UPLOAD */
+
+      .upload {
+        background: #444654;
+        border: none;
+        padding: 0 16px;
+        border-radius: 8px;
+        color: white;
+        cursor: pointer;
+      }
+
+      .loading {
+        text-align: center;
+        padding: 10px;
+        color: #aaa;
+      }
+    </style>
+  </head>
+
+  <body>
+    <div class="header">
+      <h1>🕉 Sanskrit RAG Assistant</h1>
+      <button class="newchat" onclick="newChat()">New Chat</button>
+    </div>
+
+    <div id="statusBar" class="status">Checking system status…</div>
+
+    <div id="messages" class="messages"></div>
+
+    <div id="loading" class="loading" style="display: none">
+      Retrieving answer...
+    </div>
+
+    <div class="input-area">
+      <div class="input-container">
+        <input type="file" id="fileInput" style="display: none" />
+
+        <button
+          class="upload"
+          onclick="document.getElementById('fileInput').click()"
+        >
+          Upload
+        </button>
+
+        <textarea
+          id="questionInput"
+          placeholder="Ask in Sanskrit (Devanagari) or IAST..."
+        ></textarea>
+
+        <button class="send" onclick="askQuestion()">Send</button>
+      </div>
+    </div>
+
+    <script>
+      /* ADD MESSAGE */
+
+      function addMessage(text, role) {
+        const container = document.getElementById("messages");
+
+        const row = document.createElement("div");
+        row.className = role === "user" ? "user-row" : "assistant-row";
+
+        const msg = document.createElement("div");
+        msg.className = "message";
+        msg.textContent = text;
+
+        row.appendChild(msg);
+        container.appendChild(row);
+
+        container.scrollTop = container.scrollHeight;
+      }
+
+      /* NEW CHAT */
+
+      function newChat() {
+        document.getElementById("messages").innerHTML = "";
+      }
+
+      /* HEALTH */
+
+      async function checkHealth() {
+        try {
+          const r = await fetch("/health");
+          const d = await r.json();
+
+          const bar = document.getElementById("statusBar");
+
+          if (d.indexes_loaded) {
+            bar.textContent = `✓ System ready · ${d.num_chunks} chunks indexed`;
+            bar.style.color = "#4caf50";
+          } else {
+            bar.textContent = "Indexes not loaded";
+            bar.style.color = "#ff9800";
+          }
+        } catch (e) {
+          document.getElementById("statusBar").textContent =
+            "Server unreachable";
+        }
+      }
+
+      /* ASK */
+
+      async function askQuestion() {
+        const q = document.getElementById("questionInput").value.trim();
+        if (!q) return;
+
+        addMessage(q, "user");
+
+        document.getElementById("questionInput").value = "";
+
+        document.getElementById("loading").style.display = "block";
+
+        try {
+          const resp = await fetch("/ask", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ question: q }),
+          });
+
+          const data = await resp.json();
+
+          addMessage(data.answer_devanagari, "assistant");
+        } catch (err) {
+          addMessage("Error retrieving answer", "assistant");
+        }
+
+        document.getElementById("loading").style.display = "none";
+      }
+
+      /* FILE UPLOAD */
+
+      document
+        .getElementById("fileInput")
+        .addEventListener("change", uploadFile);
+
+      async function uploadFile() {
+        const file = document.getElementById("fileInput").files[0];
+
+        if (!file) return;
+
+        const fd = new FormData();
+        fd.append("file", file);
+
+        try {
+          const r = await fetch("/upload", { method: "POST", body: fd });
+          const d = await r.json();
+
+          alert(d.message);
+
+          checkHealth();
+        } catch (e) {
+          alert("Upload failed");
+        }
+      }
+
+      /* ENTER KEY */
+
+      document.addEventListener("DOMContentLoaded", () => {
+        checkHealth();
+
+        document
+          .getElementById("questionInput")
+          .addEventListener("keydown", (e) => {
+            if (e.key === "Enter" && !e.shiftKey) {
+              e.preventDefault();
+              askQuestion();
+            }
+          });
+      });
+    </script>
+  </body>
+</html>
